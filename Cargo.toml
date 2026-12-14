@@ -17,6 +17,7 @@ crossterm = { version = "0.29", default-features = false }
 viuer = { version = "0.11", features = ["print-file"] }
 ctrlc = { version = "3.4", features = ["termination"] }
 image = "0.25"
+heifer = { version = "1.6", default-features = false, features = ["heic", "avif", "image"] }
 
 [features]
 default = []
