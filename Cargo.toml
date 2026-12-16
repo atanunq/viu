@@ -1,6 +1,6 @@
 [package]
 name = "viu"
-version = "1.6.1"
+version = "1.7.0"
 authors = ["Atanas Yankov <atanas.yankov98@gmail.com>"]
 edition = "2021"
 license = "MIT"
@@ -12,13 +12,8 @@ keywords = ["terminal", "image", "gif"]
 exclude = ["/img", "/.github"]
 
 [dependencies]
-clap = { version = "4.4", features = ["cargo"] }
+clap = { version = "4.6", features = ["cargo"] }
 crossterm = { version = "0.29", default-features = false }
-viuer = { version = "0.11", features = ["print-file"] }
-ctrlc = { version = "3.4", features = ["termination"] }
+viuer = { version = "0.12", features = ["print-file"] }
+ctrlc = { version = "3.5", features = ["termination"] }
 image = "0.25"
-
-[features]
-default = []
-sixel = ["viuer/sixel"]
-icy_sixel = ["viuer/icy_sixel"]
