@@ -9,7 +9,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Format
         run: cargo fmt --all -- --check
       - name: Lint
@@ -51,7 +51,7 @@ jobs:
       - name: Building ${{ matrix.TARGET }}
         run: echo "${{ matrix.TARGET }}"
 
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Build binary
         uses: houseabsolute/actions-rust-cross@v1
         with:
@@ -62,12 +62,12 @@ jobs:
       - name: Rename
         run: cp target/${{ matrix.TARGET }}/release/viu${{ matrix.EXTENSION }} viu-${{ matrix.TARGET }}${{ matrix.EXTENSION }}
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: viu-${{ matrix.TARGET }}${{ matrix.EXTENSION }}
           path: viu-${{ matrix.TARGET }}${{ matrix.EXTENSION }}
 
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         name: Upload binaries to release
         if: startsWith(github.ref, 'refs/tags/')
         with:
