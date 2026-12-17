@@ -1449,18 +1449,20 @@ dependencies = [
 name = "viu"
 version = "1.7.0"
 dependencies = [
+ "base64",
  "clap",
  "crossterm",
  "ctrlc",
  "image",
+ "tempfile",
  "viuer",
 ]
 
 [[package]]
 name = "viuer"
-version = "0.12.0"
+version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "423ec81aac927689c4d2ce8fd525fc801227c86d2a9c1bfc56ab724eadf425f5"
+checksum = "f3ad2e64b9df2cf9ec7daa0a17b54d9413efee9fccf07769c7cbc3da7ef81e8a"
 dependencies = [
  "ansi_colours",
  "base64",

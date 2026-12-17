@@ -66,7 +66,15 @@ fn main() {
                 .short('b')
                 .long("blocks")
                 .action(SetTrue)
-                .help("Force block output"),
+                .conflicts_with("protocol")
+                .help("Shortcut for --protocol blocks"),
+        )
+        .arg(
+            Arg::new("protocol")
+                .long("protocol")
+                .default_value("auto")
+                .value_parser(["auto", "kitty", "iterm", "sixel", "blocks"])
+                .help("Force a graphics protocol or auto-detect terminal support"),
         )
         .arg(
             Arg::new("name")
@@ -93,7 +101,7 @@ fn main() {
             Arg::new("frames-per-second")
                 .short('f')
                 .long("frame-rate")
-                .value_parser(value_parser!(u8))
+                .value_parser(value_parser!(u8).range(1..))
                 .help("Play the gif at a given frame rate"),
         )
         .arg(
