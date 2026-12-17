@@ -15,24 +15,24 @@
 
 ## Description
 
-A small command-line application to view images from the terminal written in Rust. It is basically the
-front-end of [`viuer`](https://github.com/atanunq/viuer). It uses either [iTerm](https://iterm2.com/documentation-images.html)
-or [Kitty](https://sw.kovidgoyal.net/kitty/graphics-protocol.html) graphics protocol, if supported.
-If not, lower half blocks (▄ or \u2584) are displayed instead.
+`viu` is a Rust command-line image viewer for the terminal, powered by
+[`viuer`](https://github.com/atanunq/viuer). By default, it detects terminal support
+and prefers Sixel, then [iTerm](https://iterm2.com/documentation-images.html),
+then [Kitty](https://sw.kovidgoyal.net/kitty/graphics-protocol.html). If none of
+these protocols is available, it displays the image using Unicode half blocks.
 
-Based on the value of `$TERM`, `viuer` decides which protocol to use. For half
-blocks, `$COLORTERM` is inspected. If it contains either `truecolor` or `24bit`,
-truecolor (16 million colors) will be used. If not, it will fallback to using only ansi256. A nice
-explanation can be found in this [gist](https://gist.github.com/XVilka/8346728).
+For half-block output, `viu` uses truecolor if `$COLORTERM` contains `truecolor`
+or `24bit`, and 256 colors otherwise. See
+[Terminal Color Support](https://github.com/termstandard/colors) for more on
+truecolor support across terminals.
 
 ## Features
 
-- Native iTerm and Kitty support
+- Sixel, iTerm, Kitty, and half-block output
 - Animated GIF support
 - Accept media through stdin
 - Custom dimensions
-- Transparency
-- Sixel support
+- Transparent backgrounds in half-block mode
 
 ## Installation
 
@@ -97,7 +97,7 @@ On a Mac with iTerm:
 
 ![iTerm](img/iterm.png)
 
-Using half blocks (Kitty protocol and `tmux` do not get along):
+Using half blocks (`viu --blocks image.gif`):
 
 ![Demo](img/demo.gif)
 
@@ -107,21 +107,29 @@ Using half blocks (Kitty protocol and `tmux` do not get along):
 
 Ctrl-C was pressed to stop the GIFs.
 
-When `viu` receives only one file and it is GIF, it will be displayed over and over until Ctrl-C is
-pressed. However, when couple of files are up for display the GIF will be displayed only once.
+When `viu` plays a GIF itself, a single GIF loops until Ctrl-C unless `--once`
+or `--static` is set. When displaying multiple files or a directory, GIFs play
+once.
 
 ### iTerm note
 
-iTerm can handle GIFs by itself with better performance, but configuration through `--once`
-and `--frame-rate` will have no effect there.
+When the selected protocol is `iterm` and the input is a GIF file, `viu` sends
+the original GIF to the terminal for playback. `--once`, `--static`, and
+`--frame-rate` have no effect on native playback. To have `viu` control playback,
+use `--blocks` or pass the GIF through standard input (`viu - < animation.gif`).
 
 ### Aspect Ratio
 
-If no flags are supplied to `viu` it will try to get the size of the terminal where it was invoked.
-If it succeeds it will fit the image and preserve the aspect ratio. The aspect ratio will be changed
-only if both options **-w** and **-h** are used together.
+Width (`-w`) and height (`-h`) are measured in terminal columns and rows. If neither
+is set, `viu` fits the image to the terminal. With just one size option, it preserves
+the aspect ratio. Setting both requests an exact size, which may stretch the image.
 
 ### Command line options
+
+Use `--protocol kitty`, `--protocol iterm`, `--protocol sixel`, or `--protocol blocks`
+to select output without checking terminal support. `-b` and `--blocks` are
+shortcuts for `--protocol blocks` and cannot be combined with `--protocol`.
+Omit the option or use `--protocol auto` to detect the protocol automatically.
 
 ```
 View images right from the terminal.
@@ -145,7 +153,10 @@ Options:
   -r, --recursive
           Recurse down directories if passed one
   -b, --blocks
-          Force block output
+          Shortcut for --protocol blocks
+      --protocol <protocol>
+          Force a graphics protocol or auto-detect terminal support
+          [default: auto] [possible values: auto, kitty, iterm, sixel, blocks]
   -n, --name
           Output the name of the file before displaying
   -c, --caption
@@ -161,5 +172,5 @@ Options:
   -H, --help
           Print help information
   -V, --version
-          Print version information
+          Print version
 ```

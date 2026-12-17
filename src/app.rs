@@ -6,7 +6,7 @@ use std::fs;
 use std::io::{stdin, stdout, BufRead, BufReader, Cursor, Error, ErrorKind, Read, Seek};
 use std::sync::mpsc;
 use std::{thread, time::Duration};
-use viuer::ViuResult;
+use viuer::{Protocol, ViuResult};
 
 type TxRx<'a> = (&'a mpsc::Sender<bool>, &'a mpsc::Receiver<bool>);
 
@@ -127,10 +127,12 @@ fn view_file(conf: &Config, filename: &str, (tx, rx): TxRx) -> ViuResult {
     // Reset the cursor
     file_in.seek(std::io::SeekFrom::Start(0))?;
 
-    // If the file is a gif, let iTerm handle it natively
-    if conf.viuer_config.use_iterm
-        && viuer::is_iterm_supported()
-        && (image::guess_format(&format_guess_buf[..])?) == image::ImageFormat::Gif
+    // Send the original GIF to the iTerm backend so the terminal can animate it.
+    // Use the same protocol selection as printing, including explicit overrides.
+    if matches!(
+        image::guess_format(&format_guess_buf),
+        Ok(image::ImageFormat::Gif)
+    ) && conf.viuer_config.resolved_protocol() == Protocol::ITerm
     {
         viuer::print_from_file(filename, &conf.viuer_config)?;
     } else {
@@ -151,20 +153,19 @@ fn try_print_gif<R>(conf: &Config, input_stream: R, (tx, rx): TxRx) -> ViuResult
 where
     R: Read + BufRead + Seek,
 {
-    //read all frames of the gif and resize them all at once before starting to print them
-    let resized_frames: Vec<(Duration, DynamicImage)> = GifDecoder::new(input_stream)?
+    // Decode before resolving the protocol so non-GIF inputs don't trigger terminal probes here.
+    let frames = GifDecoder::new(input_stream)?
         .into_frames()
-        .collect_frames()?
+        .collect_frames()?;
+    let protocol = conf.viuer_config.resolved_protocol();
+    // Only the block renderer uses two samples per terminal cell. Keep the
+    // original pixels for graphics protocols so they can size the image directly.
+    let resize_frames = protocol == Protocol::Blocks;
+    let resized_frames: Vec<(Duration, DynamicImage)> = frames
         .into_iter()
         .map(|f| {
             let delay = Duration::from(f.delay());
-            // Keep the image as it is for Kitty and iTerm, it will be printed in full resolution there
-            if (conf.viuer_config.use_iterm && viuer::is_iterm_supported())
-                || (conf.viuer_config.use_kitty
-                    && viuer::get_kitty_support() != viuer::KittySupport::None)
-            {
-                (delay, DynamicImage::ImageRgba8(f.into_buffer()))
-            } else {
+            if resize_frames {
                 (
                     delay,
                     viuer::resize(
@@ -173,14 +174,24 @@ where
                         conf.viuer_config.height,
                     ),
                 )
+            } else {
+                (delay, DynamicImage::ImageRgba8(f.into_buffer()))
             }
         })
         .collect();
 
+    let mut print_config = conf.viuer_config.clone();
+    if let Some((_, frame)) = resized_frames.first().filter(|_| resize_frames) {
+        // The resized frames already fit the terminal. They have two pixel rows per cell;
+        // fitting them again would treat those pixels as if they were square.
+        print_config.width = Some(frame.width());
+        print_config.height = Some(frame.height().div_ceil(2));
+    }
+
     'infinite: loop {
         let mut iter = resized_frames.iter().peekable();
         while let Some((delay, frame)) = iter.next() {
-            let (_print_width, print_height) = viuer::print(frame, &conf.viuer_config)?;
+            let (_print_width, print_height) = viuer::print(frame, &print_config)?;
 
             if conf.static_gif {
                 break 'infinite;
@@ -203,8 +214,7 @@ where
             // buffer is not filled (do not do that if it is the last frame of the gif
             // or a couple of files are being processed)
             if iter.peek().is_some() || conf.loop_gif {
-                //since picture height is in pixel, we divide by 2 to get the height in
-                // terminal cells
+                // viuer returns the printed height in terminal rows.
                 if let Err(e) = execute!(stdout(), cursor::MoveUp(print_height as u16)) {
                     if e.kind() == ErrorKind::BrokenPipe {
                         //Stop printing. Output is probably piped to `head` or a similar tool
