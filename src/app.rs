@@ -158,38 +158,32 @@ where
         .into_frames()
         .collect_frames()?;
     let protocol = conf.viuer_config.resolved_protocol();
-    // Only the block renderer uses two samples per terminal cell. Keep the
-    // original pixels for graphics protocols so they can size the image directly.
-    let resize_frames = protocol == Protocol::Blocks;
-    let resized_frames: Vec<(Duration, DynamicImage)> = frames
+    // Cache half-block samples for opaque output. Other modes render from
+    // the original frame, including alpha-aware filtering with --transparent.
+    let resize_frames = protocol == Protocol::Blocks && !conf.viuer_config.transparent;
+    let frames: Vec<_> = frames
         .into_iter()
-        .map(|f| {
-            let delay = Duration::from(f.delay());
-            if resize_frames {
-                (
-                    delay,
-                    viuer::resize(
-                        &DynamicImage::ImageRgba8(f.into_buffer()),
-                        conf.viuer_config.width,
-                        conf.viuer_config.height,
-                    ),
-                )
+        .map(|frame| {
+            let delay = Duration::from(frame.delay());
+            let img = DynamicImage::ImageRgba8(frame.into_buffer());
+            let img = if resize_frames {
+                viuer::resize(&img, conf.viuer_config.width, conf.viuer_config.height)
             } else {
-                (delay, DynamicImage::ImageRgba8(f.into_buffer()))
-            }
+                img
+            };
+            (delay, img)
         })
         .collect();
 
     let mut print_config = conf.viuer_config.clone();
-    if let Some((_, frame)) = resized_frames.first().filter(|_| resize_frames) {
-        // The resized frames already fit the terminal. They have two pixel rows per cell;
-        // fitting them again would treat those pixels as if they were square.
+    if let Some((_, frame)) = frames.first().filter(|_| resize_frames) {
+        // Cached frames are already fitted, with up to two sample rows per terminal cell.
         print_config.width = Some(frame.width());
         print_config.height = Some(frame.height().div_ceil(2));
     }
 
     'infinite: loop {
-        let mut iter = resized_frames.iter().peekable();
+        let mut iter = frames.iter().peekable();
         while let Some((delay, frame)) = iter.next() {
             let (_print_width, print_height) = viuer::print(frame, &print_config)?;
 

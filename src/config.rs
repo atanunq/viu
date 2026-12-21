@@ -43,6 +43,7 @@ impl<'a> Config<'a> {
                 Some("iterm") => Some(Protocol::ITerm),
                 Some("sixel") => Some(Protocol::Sixel),
                 Some("blocks") => Some(Protocol::Blocks),
+                Some("sub-blocks") => Some(Protocol::SubBlocks),
                 Some("auto") => None,
                 _ => unreachable!("clap validates the protocol and defaults to auto"),
             }
@@ -57,6 +58,7 @@ impl<'a> Config<'a> {
             transparent,
             absolute_offset,
             protocol,
+            // preserve_aspect_ratio: true,
             ..Default::default()
         };
 

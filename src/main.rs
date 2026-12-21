@@ -73,7 +73,7 @@ fn main() {
             Arg::new("protocol")
                 .long("protocol")
                 .default_value("auto")
-                .value_parser(["auto", "kitty", "iterm", "sixel", "blocks"])
+                .value_parser(["auto", "kitty", "iterm", "sixel", "blocks", "sub-blocks"])
                 .help("Force a graphics protocol or auto-detect terminal support"),
         )
         .arg(

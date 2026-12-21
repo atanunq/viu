@@ -19,20 +19,20 @@
 [`viuer`](https://github.com/atanunq/viuer). By default, it detects terminal support
 and prefers Sixel, then [iTerm](https://iterm2.com/documentation-images.html),
 then [Kitty](https://sw.kovidgoyal.net/kitty/graphics-protocol.html). If none of
-these protocols is available, it displays the image using Unicode half blocks.
+these protocols is available, it displays the image using Unicode sub-blocks.
 
-For half-block output, `viu` uses truecolor if `$COLORTERM` contains `truecolor`
+For block-based output, `viu` uses truecolor if `$COLORTERM` contains `truecolor`
 or `24bit`, and 256 colors otherwise. See
 [Terminal Color Support](https://github.com/termstandard/colors) for more on
 truecolor support across terminals.
 
 ## Features
 
-- Sixel, iTerm, Kitty, and half-block output
+- Sixel, iTerm, Kitty, sub-block, and half-block output
 - Animated GIF support
 - Accept media through stdin
 - Custom dimensions
-- Transparent backgrounds in half-block mode
+- Transparent backgrounds in both block modes
 
 ## Installation
 
@@ -126,10 +126,15 @@ the aspect ratio. Setting both requests an exact size, which may stretch the ima
 
 ### Command line options
 
-Use `--protocol kitty`, `--protocol iterm`, `--protocol sixel`, or `--protocol blocks`
-to select output without checking terminal support. `-b` and `--blocks` are
-shortcuts for `--protocol blocks` and cannot be combined with `--protocol`.
-Omit the option or use `--protocol auto` to detect the protocol automatically.
+Use `--protocol kitty`, `--protocol iterm`, `--protocol sixel`, `--protocol blocks`,
+or `--protocol sub-blocks` to select output without checking terminal support.
+Omit the option or use `--protocol auto` to detect a graphics protocol and fall
+back to sub-blocks. Sub-blocks sample an 8×8 grid per terminal cell and use
+fractional blocks and quadrants to show more detail than half blocks. If your
+font doesn't display those glyphs correctly, use `--blocks` (or `-b`) to select
+half blocks. These shortcuts cannot be combined with `--protocol`.
+Use `-t` with either block mode to leave transparent areas unpainted. Text glyphs
+cannot represent partial opacity, so edges may appear sharper than with a graphics protocol.
 
 ```
 View images right from the terminal.
@@ -156,7 +161,7 @@ Options:
           Shortcut for --protocol blocks
       --protocol <protocol>
           Force a graphics protocol or auto-detect terminal support
-          [default: auto] [possible values: auto, kitty, iterm, sixel, blocks]
+          [default: auto] [possible values: auto, kitty, iterm, sixel, blocks, sub-blocks]
   -n, --name
           Output the name of the file before displaying
   -c, --caption
