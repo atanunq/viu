@@ -10,8 +10,17 @@ fn viu() -> Command {
 }
 
 fn print_png_from_stdin(args: &[&str]) -> Output {
+    // At 2×2 cells, the bottom eighth of each sub-block cell has a distinct color.
+    // A solid color would tie across glyphs and select the half block instead.
+    let image = RgbaImage::from_fn(16, 16, |_, y| {
+        if y % 8 == 7 {
+            Rgba([255, 0, 0, 255])
+        } else {
+            Rgba([0, 0, 255, 255])
+        }
+    });
     let mut png = Cursor::new(Vec::new());
-    DynamicImage::new_rgb8(2, 2)
+    DynamicImage::ImageRgba8(image)
         .write_to(&mut png, ImageFormat::Png)
         .unwrap();
     print_from_stdin(args, png.get_ref())
