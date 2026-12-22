@@ -1,0 +1,41 @@
+<svg viewBox="0 0 560 208" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title description">
+  <title id="title">viu</title>
+  <desc id="description">A terminal window displaying a pixel-art mountain landscape beside the viu wordmark.</desc>
+  <defs>
+    <linearGradient id="background" x2="1" y2="1">
+      <stop stop-color="#15142c"/>
+      <stop offset="1" stop-color="#0b2333"/>
+    </linearGradient>
+    <linearGradient id="mountains" x2="1" y2="1">
+      <stop stop-color="#b39dff"/>
+      <stop offset="1" stop-color="#6865e7"/>
+    </linearGradient>
+    <linearGradient id="accent" x2="1" y2="1">
+      <stop stop-color="#84ffdc"/>
+      <stop offset="1" stop-color="#5ab8ef"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="4" y="4" width="552" height="200" rx="28" fill="url(#background)" stroke="#384260" stroke-width="2"/>
+
+  <!-- A tiny terminal with a pixel-art landscape on screen. -->
+  <rect x="34" y="35" width="166" height="138" rx="15" fill="#101426" stroke="#69729e" stroke-width="2"/>
+  <path d="M35 64h164" stroke="#384260" stroke-width="2"/>
+  <circle cx="51" cy="50" r="3" fill="#ff91b6"/>
+  <circle cx="63" cy="50" r="3" fill="#ffc984"/>
+  <circle cx="75" cy="50" r="3" fill="#84ffdc"/>
+  <rect x="49" y="76" width="136" height="80" rx="8" fill="#20234a"/>
+  <path d="M146 86h12v4h4v12h-4v4h-12v-4h-4V90h4z" fill="#ffc984"/>
+  <path d="M51 140h12v-12h12v-12h12v-12h14v12h12v12h12v12h12v12H51z" fill="url(#mountains)"/>
+  <path d="M106 152v-12h12v-8h12v-8h12v-8h12v8h12v8h12v8h5v12z" fill="url(#accent)"/>
+  <path d="M78 88h4v4h-4zm45 9h4v4h-4zm47 13h4v4h-4z" fill="#e1d9ff"/>
+
+  <text x="226" y="146" fill="#f3f5ff" font-family="sans-serif" font-size="118" font-weight="bold">viu</text>
+
+  <!-- A glint and a handful of pixels spilling out of the picture. -->
+  <path d="M475 42l5 15 15 5-15 5-5 15-5-15-15-5 15-5z" fill="url(#accent)"/>
+  <path d="M513 83l3 9 9 3-9 3-3 9-3-9-9-3 9-3z" fill="#b39dff"/>
+  <rect x="459" y="100" width="8" height="8" rx="1" fill="#ff91b6"/>
+  <rect x="481" y="113" width="6" height="6" rx="1" fill="#ffc984"/>
+  <rect x="505" y="43" width="5" height="5" rx="1" fill="#84ffdc"/>
+</svg>

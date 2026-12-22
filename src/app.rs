@@ -3,10 +3,10 @@ use crossterm::terminal::{Clear, ClearType};
 use crossterm::{cursor, execute};
 use image::{codecs::gif::GifDecoder, AnimationDecoder, DynamicImage};
 use std::fs;
-use std::io::{stdin, stdout, BufReader, Error, ErrorKind, Read, Seek};
+use std::io::{stdin, stdout, BufRead, BufReader, Cursor, Error, ErrorKind, Read, Seek};
 use std::sync::mpsc;
 use std::{thread, time::Duration};
-use viuer::ViuResult;
+use viuer::{Protocol, ViuResult};
 
 type TxRx<'a> = (&'a mpsc::Sender<bool>, &'a mpsc::Receiver<bool>);
 
@@ -38,7 +38,7 @@ pub fn run(mut conf: Config) -> ViuResult {
         }
         std::process::exit(0);
     })
-    .map_err(|_| Error::new(ErrorKind::Other, "Could not setup Ctrl-C handler."))?;
+    .map_err(|_| Error::other("Could not setup Ctrl-C handler."))?;
 
     //TODO: handle multiple files
     //read stdin if only one parameter is passed and it is "-"
@@ -48,9 +48,10 @@ pub fn run(mut conf: Config) -> ViuResult {
 
         let mut buf: Vec<u8> = Vec::new();
         let _ = handle.read_to_end(&mut buf)?;
+        let cursor = Cursor::new(&buf);
 
         //TODO: print_from_file if data is a gif and terminal is iTerm
-        if try_print_gif(&conf, &buf[..], (&tx_print, &rx_print)).is_err() {
+        if try_print_gif(&conf, cursor, (&tx_print, &rx_print)).is_err() {
             //If stdin data is not a gif, treat it as a regular image
 
             let img = image::load_from_memory(&buf)?;
@@ -68,9 +69,9 @@ fn view_passed_files(conf: &mut Config, (tx, rx): TxRx) -> ViuResult {
     for filename in &conf.files {
         //check if Ctrl-C has been received. If yes, stop iterating
         if rx.try_recv().is_ok() {
-            return tx.send(true).map_err(|_| {
-                Error::new(ErrorKind::Other, "Could not send signal to clean up.").into()
-            });
+            return tx
+                .send(true)
+                .map_err(|_| Error::other("Could not send signal to clean up.").into());
         };
         //if it's a directory, stop gif looping because there will probably be more files
         if fs::metadata(filename)?.is_dir() {
@@ -89,9 +90,9 @@ fn view_directory(conf: &Config, dirname: &str, (tx, rx): TxRx) -> ViuResult {
     for dir_entry_result in fs::read_dir(dirname)? {
         //check if Ctrl-C has been received. If yes, stop iterating
         if rx.try_recv().is_ok() {
-            return tx.send(true).map_err(|_| {
-                Error::new(ErrorKind::Other, "Could not send signal to clean up.").into()
-            });
+            return tx
+                .send(true)
+                .map_err(|_| Error::other("Could not send signal to clean up.").into());
         };
         let dir_entry = dir_entry_result?;
 
@@ -116,33 +117,7 @@ fn view_directory(conf: &Config, dirname: &str, (tx, rx): TxRx) -> ViuResult {
 
 fn view_file(conf: &Config, filename: &str, (tx, rx): TxRx) -> ViuResult {
     if conf.name {
-        if let Ok(path) = std::fs::canonicalize(filename) {
-            // In principle, we are doing this:
-            // println!("{osc}8;;file://{hostname}{path}{st}{filename}{osc}8;;{st}:", hostname=gethostname().to_string_lossy(), path=path.display());
-            // but without ever putting anything into a utf8 string
-            use bytes::BufMut;
-            use std::os::unix::ffi::OsStrExt;
-            use std::io::Write;
-            let osc = b"\x1b]";
-            let st = b"\x1b\\";
-            let hostname = gethostname::gethostname();
-            let path = path.into_os_string();
-            let len = 23 + hostname.len() + path.len();
-            let mut buf = bytes::BytesMut::with_capacity(len);
-            buf.extend_from_slice(osc);
-            buf.put(&b"8;;file://"[..]);
-            buf.put(hostname.as_bytes());
-            buf.put(path.as_bytes());
-            buf.extend_from_slice(st);
-            buf.put(filename.as_bytes());
-            buf.extend_from_slice(osc);
-            buf.put(&b"8;;"[..]);
-            buf.extend_from_slice(st);
-            buf.put(&b":\n"[..]);
-            stdout().lock().write_all(&buf)?;
-        } else {
-            println!("{filename}:");
-        }
+        println!("{}:", filename);
     }
     let mut file_in = fs::File::open(filename)?;
 
@@ -152,10 +127,12 @@ fn view_file(conf: &Config, filename: &str, (tx, rx): TxRx) -> ViuResult {
     // Reset the cursor
     file_in.seek(std::io::SeekFrom::Start(0))?;
 
-    // If the file is a gif, let iTerm handle it natively
-    if conf.viuer_config.use_iterm
-        && viuer::is_iterm_supported()
-        && (image::guess_format(&format_guess_buf[..])?) == image::ImageFormat::Gif
+    // Send the original GIF to the iTerm backend so the terminal can animate it.
+    // Use the same protocol selection as printing, including explicit overrides.
+    if matches!(
+        image::guess_format(&format_guess_buf),
+        Ok(image::ImageFormat::Gif)
+    ) && conf.viuer_config.resolved_protocol() == Protocol::ITerm
     {
         viuer::print_from_file(filename, &conf.viuer_config)?;
     } else {
@@ -165,41 +142,50 @@ fn view_file(conf: &Config, filename: &str, (tx, rx): TxRx) -> ViuResult {
             viuer::print_from_file(filename, &conf.viuer_config)?;
         }
     }
+    if conf.caption {
+        println!("{}", filename);
+    }
 
     Ok(())
 }
 
-fn try_print_gif<R: Read>(conf: &Config, input_stream: R, (tx, rx): TxRx) -> ViuResult {
-    //read all frames of the gif and resize them all at once before starting to print them
-    let resized_frames: Vec<(Duration, DynamicImage)> = GifDecoder::new(input_stream)?
+fn try_print_gif<R>(conf: &Config, input_stream: R, (tx, rx): TxRx) -> ViuResult
+where
+    R: Read + BufRead + Seek,
+{
+    // Decode before resolving the protocol so non-GIF inputs don't trigger terminal probes here.
+    let frames = GifDecoder::new(input_stream)?
         .into_frames()
-        .collect_frames()?
+        .collect_frames()?;
+    let protocol = conf.viuer_config.resolved_protocol();
+    // Cache half-block samples for opaque output. Other modes render from
+    // the original frame, including alpha-aware filtering with --transparent.
+    let resize_frames = protocol == Protocol::Blocks && !conf.viuer_config.transparent;
+    let frames: Vec<_> = frames
         .into_iter()
-        .map(|f| {
-            let delay = Duration::from(f.delay());
-            // Keep the image as it is for Kitty and iTerm, it will be printed in full resolution there
-            if (conf.viuer_config.use_iterm && viuer::is_iterm_supported())
-                || (conf.viuer_config.use_kitty
-                    && viuer::get_kitty_support() != viuer::KittySupport::None)
-            {
-                (delay, DynamicImage::ImageRgba8(f.into_buffer()))
+        .map(|frame| {
+            let delay = Duration::from(frame.delay());
+            let img = DynamicImage::ImageRgba8(frame.into_buffer());
+            let img = if resize_frames {
+                viuer::resize(&img, conf.viuer_config.width, conf.viuer_config.height)
             } else {
-                (
-                    delay,
-                    viuer::resize(
-                        &DynamicImage::ImageRgba8(f.into_buffer()),
-                        conf.viuer_config.width,
-                        conf.viuer_config.height,
-                    ),
-                )
-            }
+                img
+            };
+            (delay, img)
         })
         .collect();
 
+    let mut print_config = conf.viuer_config.clone();
+    if let Some((_, frame)) = frames.first().filter(|_| resize_frames) {
+        // Cached frames are already fitted, with up to two sample rows per terminal cell.
+        print_config.width = Some(frame.width());
+        print_config.height = Some(frame.height().div_ceil(2));
+    }
+
     'infinite: loop {
-        let mut iter = resized_frames.iter().peekable();
+        let mut iter = frames.iter().peekable();
         while let Some((delay, frame)) = iter.next() {
-            let (_print_width, print_height) = viuer::print(frame, &conf.viuer_config)?;
+            let (_print_width, print_height) = viuer::print(frame, &print_config)?;
 
             if conf.static_gif {
                 break 'infinite;
@@ -213,17 +199,16 @@ fn try_print_gif<R: Read>(conf: &Config, input_stream: R, (tx, rx): TxRx) -> Viu
             //if ctrlc is received then respond so the handler can clear the
             // terminal from leftover colors
             if rx.try_recv().is_ok() {
-                return tx.send(true).map_err(|_| {
-                    Error::new(ErrorKind::Other, "Could not send signal to clean up.").into()
-                });
+                return tx
+                    .send(true)
+                    .map_err(|_| Error::other("Could not send signal to clean up.").into());
             };
 
             //keep replacing old pixels as the gif goes on so that scrollback
             // buffer is not filled (do not do that if it is the last frame of the gif
             // or a couple of files are being processed)
             if iter.peek().is_some() || conf.loop_gif {
-                //since picture height is in pixel, we divide by 2 to get the height in
-                // terminal cells
+                // viuer returns the printed height in terminal rows.
                 if let Err(e) = execute!(stdout(), cursor::MoveUp(print_height as u16)) {
                     if e.kind() == ErrorKind::BrokenPipe {
                         //Stop printing. Output is probably piped to `head` or a similar tool

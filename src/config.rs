@@ -1,11 +1,12 @@
 use clap::ArgMatches;
 use std::time::Duration;
-use viuer::Config as ViuerConfig;
+use viuer::{Config as ViuerConfig, Protocol};
 
 pub struct Config<'a> {
     pub files: Vec<&'a str>,
     pub loop_gif: bool,
     pub name: bool,
+    pub caption: bool,
     pub recursive: bool,
     pub static_gif: bool,
     pub viuer_config: ViuerConfig,
@@ -33,7 +34,20 @@ impl<'a> Config<'a> {
             .cloned()
             .expect("Y offset must be present");
 
-        let use_blocks = matches.get_flag("blocks");
+        // `--blocks` is shorthand for `--protocol blocks`; `None` leaves detection to viuer.
+        let protocol = if matches.get_flag("blocks") {
+            Some(Protocol::Blocks)
+        } else {
+            match matches.get_one::<String>("protocol").map(String::as_str) {
+                Some("kitty") => Some(Protocol::Kitty),
+                Some("iterm") => Some(Protocol::ITerm),
+                Some("sixel") => Some(Protocol::Sixel),
+                Some("blocks") => Some(Protocol::Blocks),
+                Some("sub-blocks") => Some(Protocol::SubBlocks),
+                Some("auto") => None,
+                _ => unreachable!("clap validates the protocol and defaults to auto"),
+            }
+        };
         let transparent = matches.get_flag("transparent");
 
         let viuer_config = ViuerConfig {
@@ -43,10 +57,8 @@ impl<'a> Config<'a> {
             y,
             transparent,
             absolute_offset,
-            use_kitty: !use_blocks,
-            use_iterm: !use_blocks,
-            #[cfg(feature = "sixel")]
-            use_sixel: !use_blocks,
+            protocol,
+            // preserve_aspect_ratio: true,
             ..Default::default()
         };
 
@@ -63,6 +75,7 @@ impl<'a> Config<'a> {
             files,
             loop_gif,
             name: matches.get_flag("name"),
+            caption: matches.get_flag("caption"),
             recursive: matches.get_flag("recursive"),
             static_gif,
             viuer_config,
@@ -75,11 +88,12 @@ impl<'a> Config<'a> {
             files: vec![],
             loop_gif: true,
             name: false,
+            caption: false,
             recursive: false,
             static_gif: false,
             viuer_config: ViuerConfig {
                 absolute_offset: false,
-                use_kitty: false,
+                protocol: Some(Protocol::Blocks),
                 ..Default::default()
             },
             frame_duration: None,
