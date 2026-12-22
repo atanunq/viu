@@ -3,7 +3,9 @@ use crossterm::terminal::{Clear, ClearType};
 use crossterm::{cursor, execute};
 use image::{codecs::gif::GifDecoder, AnimationDecoder, DynamicImage};
 use std::fs;
-use std::io::{stdin, stdout, BufRead, BufReader, Cursor, Error, ErrorKind, Read, Seek};
+use std::io::{
+    stdin, stdout, BufRead, BufReader, Cursor, Error, ErrorKind, IsTerminal, Read, Seek, Write,
+};
 use std::sync::mpsc;
 use std::{thread, time::Duration};
 use viuer::{Protocol, ViuResult};
@@ -115,9 +117,45 @@ fn view_directory(conf: &Config, dirname: &str, (tx, rx): TxRx) -> ViuResult {
     Ok(())
 }
 
+fn file_url(filename: &str) -> Option<String> {
+    let path = fs::canonicalize(filename).ok()?;
+    let mut url = String::from("file://");
+    for &byte in path.as_os_str().as_encoded_bytes() {
+        // Keep URL-unreserved characters and '/' path separators literal;
+        // percent-encode everything else so it stays part of the filename.
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~' | b'/') {
+            url.push(char::from(byte));
+        } else {
+            url.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    Some(url)
+}
+
+fn write_file_name(
+    output: &mut impl Write,
+    filename: &str,
+    hyperlink: bool,
+) -> std::io::Result<()> {
+    let url = if cfg!(unix) && hyperlink {
+        file_url(filename)
+    } else {
+        None
+    };
+
+    // Keep control characters in the label from being interpreted by the terminal.
+    let label = filename.replace(char::is_control, "�");
+    match url {
+        Some(url) => writeln!(output, "\x1b]8;;{url}\x1b\\{label}\x1b]8;;\x1b\\:"),
+        None => writeln!(output, "{label}:"),
+    }
+}
+
 fn view_file(conf: &Config, filename: &str, (tx, rx): TxRx) -> ViuResult {
     if conf.name {
-        println!("{}:", filename);
+        let mut output = stdout().lock();
+        let hyperlink = output.is_terminal();
+        write_file_name(&mut output, filename, hyperlink)?;
     }
     let mut file_in = fs::File::open(filename)?;
 
@@ -229,6 +267,34 @@ where
 #[cfg(test)]
 mod test {
     use super::*;
+
+    #[test]
+    fn file_name_link_encodes_the_target_and_keeps_the_label() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("image #%雪.png");
+        fs::File::create(&path).unwrap();
+        let filename = path.to_str().unwrap();
+        let plain = format!("{filename}:\n");
+
+        let mut output = Vec::new();
+        write_file_name(&mut output, filename, true).unwrap();
+        if cfg!(unix) {
+            let line = std::str::from_utf8(&output).unwrap();
+            let (target, label) = line
+                .strip_prefix("\x1b]8;;file://")
+                .unwrap()
+                .split_once("\x1b\\")
+                .unwrap();
+            assert!(target.ends_with("/image%20%23%25%E9%9B%AA.png"));
+            assert_eq!(label, format!("{filename}\x1b]8;;\x1b\\:\n"));
+        } else {
+            assert_eq!(output, plain.as_bytes());
+        }
+
+        output.clear();
+        write_file_name(&mut output, filename, false).unwrap();
+        assert_eq!(output, plain.as_bytes());
+    }
 
     #[test]
     fn test_view_without_extension() {

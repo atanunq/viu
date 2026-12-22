@@ -81,7 +81,7 @@ fn main() {
                 .short('n')
                 .long("name")
                 .action(SetTrue)
-                .help("Output the name of the file before displaying"),
+                .help("Output the file name before displaying, linked in supported Unix terminals"),
         )
         .arg(
             Arg::new("caption")
