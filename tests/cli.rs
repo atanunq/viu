@@ -10,8 +10,17 @@ fn viu() -> Command {
 }
 
 fn print_png_from_stdin(args: &[&str]) -> Output {
+    // At 2×2 cells, the bottom eighth of each sub-block cell has a distinct color.
+    // A solid color would tie across glyphs and select the half block instead.
+    let image = RgbaImage::from_fn(16, 16, |_, y| {
+        if y % 8 == 7 {
+            Rgba([255, 0, 0, 255])
+        } else {
+            Rgba([0, 0, 255, 255])
+        }
+    });
     let mut png = Cursor::new(Vec::new());
-    DynamicImage::new_rgb8(2, 2)
+    DynamicImage::ImageRgba8(image)
         .write_to(&mut png, ImageFormat::Png)
         .unwrap();
     print_from_stdin(args, png.get_ref())
@@ -46,6 +55,7 @@ fn forced_protocols_print_the_requested_output() {
         ("iterm", "\x1b]1337;File="),
         ("sixel", "\x1bP9;1;0q"),
         ("blocks", "▄"),
+        ("sub-blocks", "▁"),
     ] {
         let output = print_png_from_stdin(&["--protocol", protocol]);
         let stdout = std::str::from_utf8(&output.stdout).unwrap();
@@ -141,7 +151,7 @@ fn forced_iterm_sends_a_gif_file_as_one_original_payload() {
 }
 
 #[test]
-fn sixel_keeps_the_same_detail_in_a_gif_frame_as_in_a_png() {
+fn detailed_protocols_keep_the_same_pixels_in_a_gif_frame_as_in_a_png() {
     // Narrow stripes lose detail if the frame is resized to half-block dimensions first.
     let frame = RgbaImage::from_fn(8, 8, |x, _| {
         if x % 2 == 0 {
@@ -159,10 +169,35 @@ fn sixel_keeps_the_same_detail_in_a_gif_frame_as_in_a_png() {
         .write_to(&mut png, ImageFormat::Png)
         .unwrap();
 
-    let gif_output = print_from_stdin(&["--protocol", "sixel", "--static"], &gif);
-    let png_output = print_from_stdin(&["--protocol", "sixel"], png.get_ref());
-    assert!(
-        gif_output.stdout == png_output.stdout,
-        "Sixel rendered the same pixels differently for a GIF frame and a PNG"
-    );
+    for protocol in ["sixel", "sub-blocks"] {
+        let gif_output = print_from_stdin(&["--protocol", protocol, "--static"], &gif);
+        let png_output = print_from_stdin(&["--protocol", protocol], png.get_ref());
+        assert!(
+            gif_output.stdout == png_output.stdout,
+            "{protocol} rendered the same pixels differently for a GIF frame and a PNG"
+        );
+    }
+}
+
+#[test]
+fn transparent_half_blocks_match_for_gif_and_png() {
+    let frame = RgbaImage::from_fn(11, 12, |x, y| {
+        if (y / 3..y / 3 + 6).contains(&x) {
+            Rgba([255, 0, 0, 255])
+        } else {
+            Rgba([255, 255, 255, 0])
+        }
+    });
+    let mut gif = Vec::new();
+    GifEncoder::new(&mut gif)
+        .encode_frame(Frame::new(frame.clone()))
+        .unwrap();
+    let mut png = Cursor::new(Vec::new());
+    DynamicImage::ImageRgba8(frame)
+        .write_to(&mut png, ImageFormat::Png)
+        .unwrap();
+
+    let gif_output = print_from_stdin(&["--blocks", "-t", "--static"], &gif);
+    let png_output = print_from_stdin(&["--blocks", "-t"], png.get_ref());
+    assert_eq!(gif_output.stdout, png_output.stdout);
 }
