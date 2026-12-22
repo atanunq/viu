@@ -163,7 +163,7 @@ Options:
           Force a graphics protocol or auto-detect terminal support
           [default: auto] [possible values: auto, kitty, iterm, sixel, blocks, sub-blocks]
   -n, --name
-          Output the name of the file before displaying
+          Output the file name before displaying, linked in supported Unix terminals
   -c, --caption
           Output the name of the file after displaying
   -t, --transparent
